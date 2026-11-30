@@ -2,26 +2,25 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ChevronLeft,
+  ArrowLeft,
   Loader2,
-  FileText,
-  ExternalLink,
-  User,
+  Mail,
+  Phone,
   Briefcase,
-  Calendar,
-  Building,
   MapPin,
-  IndianRupee,
-  CheckCircle2,
+  FileText,
+  Calendar,
+  ExternalLink,
 } from "lucide-react";
-import { applicationsApi, usersApi, documentsApi, extractList, apiError } from "../../api";
+import { applicationsApi, extractData, apiError } from "../../api";
+import { Avatar } from "../common/SafeImage";
 import { statusBadgeClass } from "../../theme/colors";
 
 const STATUS_OPTIONS = [
-  { key: "pending", label: "Pending Review" },
-  { key: "shortlisted", label: "Shortlisted" },
-  { key: "accepted", label: "Accepted" },
-  { key: "rejected", label: "Rejected" },
+  { key: "reviewed", label: "Mark Reviewed" },
+  { key: "shortlisted", label: "Shortlist" },
+  { key: "accepted", label: "Accept" },
+  { key: "rejected", label: "Reject" },
 ];
 
 export default function ApplicationDetails() {
@@ -29,85 +28,84 @@ export default function ApplicationDetails() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [selectedStatus, setSelectedStatus] = useState("pending");
+  const [remark, setRemark] = useState("");
   const [notice, setNotice] = useState({ type: "", text: "" });
 
-  const { data: detailData, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["application", id],
     queryFn: () => applicationsApi.get(id),
   });
 
-  const app = detailData?.data ?? detailData;
-  const applicantId = app?.userId || app?.user?.id;
-
-  const { data: applicantData } = useQuery({
-    queryKey: ["applicant-profile", applicantId],
-    queryFn: () => usersApi.get(applicantId),
-    enabled: !!applicantId,
-  });
-
-  const { data: applicantDocsData } = useQuery({
-    queryKey: ["applicant-docs", applicantId],
-    queryFn: () => documentsApi.list(),
-    enabled: !!applicantId,
-  });
-
-  const applicant = applicantData?.data ?? applicantData ?? app?.user;
-  const applicantDocs = extractList(applicantDocsData).items.filter((d) => d.ownerId === applicantId);
-
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["application", id] });
-    queryClient.invalidateQueries({ queryKey: ["applications"] });
-  };
-
-  const updateMutation = useMutation({
-    mutationFn: ({ status }) => applicationsApi.updateStatus(id, { status }),
-    onSuccess: (_res, vars) => {
-      setNotice({ type: "success", text: `Application marked as "${vars.status}"` });
-      invalidate();
+  const statusMutation = useMutation({
+    mutationFn: ({ status, remark: note }) =>
+      applicationsApi.updateStatus(id, {
+        status,
+        ...(note.trim() ? { remark: note.trim() } : {}),
+      }),
+    onSuccess: (_, vars) => {
+      setNotice({
+        type: "success",
+        text: `Application status updated to "${vars.status}".`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["application", id] });
+      queryClient.invalidateQueries({ queryKey: ["applications"] });
     },
     onError: (err) => setNotice({ type: "error", text: apiError(err) }),
   });
 
   if (isLoading) {
     return (
-      <div className="flex h-96 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-[#ff7a00]" />
+        Loading application details...
       </div>
     );
   }
 
-  if (isError || !app) {
+  if (isError) {
     return (
-      <div className="rounded-2xl border border-red-200 bg-white p-12 text-center">
-        <p className="text-sm font-semibold text-red-600">{apiError(error) || "Application not found"}</p>
+      <div className="space-y-4">
         <button
           onClick={() => navigate("/applications")}
-          className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900"
         >
-          Back to Applications
+          <ArrowLeft className="h-4 w-4" /> Back to Applications
         </button>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+          {apiError(error)}
+        </div>
       </div>
     );
   }
+
+  const app = extractData(data) || {};
+  const applicant = app.applicant || app.user || {};
+  const job = app.job || {};
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      {/* Top Breadcrumb */}
-      <div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           onClick={() => navigate("/applications")}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-primary transition-colors"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-900"
         >
-          <ChevronLeft size={16} /> Back to Applications
+          <ArrowLeft className="h-4 w-4" /> Back to Applications
         </button>
+
+        <span
+          className={`inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${statusBadgeClass(
+            app.status
+          )}`}
+        >
+          {(app.status || "pending").replace(/_/g, " ")}
+        </span>
       </div>
 
       {notice.text && (
         <div
-          className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+          className={`rounded-lg border px-4 py-3 text-sm ${
             notice.type === "error"
-              ? "border-red-200 bg-red-50 text-red-700"
+              ? "border-rose-200 bg-rose-50 text-rose-700"
               : "border-emerald-200 bg-emerald-50 text-emerald-700"
           }`}
         >
@@ -115,157 +113,179 @@ export default function ApplicationDetails() {
         </div>
       )}
 
-      {/* Main Header Card */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                Application #{String(app.id).slice(0, 8)}
-              </h1>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass(app.status)}`}>
-                {app.status || "pending"}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Applied on {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : "Recent"}
-            </p>
-          </div>
-        </div>
-      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Applicant & Application Details */}
+        <div className="space-y-6 lg:col-span-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-start gap-4">
+              <Avatar
+                src={applicant.avatarUrl}
+                name={applicant.fullName || "Applicant"}
+                size="lg"
+              />
+              <div className="flex-1">
+                <h1 className="text-xl font-bold text-slate-900">
+                  {applicant.fullName || "Unnamed Applicant"}
+                </h1>
+                <p className="text-sm text-slate-500">
+                  Role: {(applicant.role || "job_seeker").replace(/_/g, " ")}
+                </p>
 
-      {/* Status Decision Panel (Moved from modal) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
-            Application Status Management
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Update candidate progress for this job application.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.key}
-              type="button"
-              onClick={() => setSelectedStatus(opt.key)}
-              className={`rounded-xl border px-4 py-2 text-xs font-semibold transition-all ${
-                (selectedStatus || app.status) === opt.key
-                  ? "border-primary bg-primary-50 text-primary shadow-xs"
-                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-
-          <button
-            onClick={() => updateMutation.mutate({ status: selectedStatus })}
-            disabled={updateMutation.isPending || selectedStatus === app.status}
-            className="ml-auto inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 disabled:opacity-50 transition-colors"
-          >
-            {updateMutation.isPending && <Loader2 size={14} className="animate-spin" />}
-            Save Status
-          </button>
-        </div>
-      </div>
-
-      {/* Applicant & Job Cards Grid */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Applicant Card */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <User size={16} className="text-primary" /> Applicant Details
-          </h2>
-
-          <div className="divide-y divide-slate-100 text-sm">
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Name</span>
-              <span className="font-semibold text-slate-800">{applicant?.fullName || applicant?.name || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Email</span>
-              <span className="font-medium text-slate-800">{applicant?.email || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Phone</span>
-              <span className="font-medium text-slate-800">{applicant?.phone || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">City</span>
-              <span className="font-medium text-slate-800">{applicant?.city || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Expected Pay</span>
-              <span className="font-medium text-slate-800">
-                {applicant?.salaryExpectation ? `₹${applicant.salaryExpectation}` : "—"}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Job Details Card */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <Briefcase size={16} className="text-primary" /> Applied Job
-          </h2>
-
-          <div className="divide-y divide-slate-100 text-sm">
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Position</span>
-              <span className="font-semibold text-slate-800">{app.job?.title || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Company</span>
-              <span className="font-medium text-slate-800">{app.job?.company?.name || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Location</span>
-              <span className="font-medium text-slate-800">{app.job?.location || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Trade / Category</span>
-              <span className="font-medium text-slate-800">{app.job?.projectType || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Pay Rate</span>
-              <span className="font-semibold text-slate-800">
-                {app.job?.dailyPay ? `₹${app.job.dailyPay}/day` : app.job?.compensation ? `₹${app.job.compensation}` : "—"}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Applicant Documents */}
-      {applicantDocs.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-3">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            Applicant Resume & Documents
-          </h2>
-
-          <div className="grid gap-2 sm:grid-cols-2">
-            {applicantDocs.map((doc) => (
-              <a
-                key={doc.id}
-                href={doc.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 hover:border-primary transition-colors text-xs"
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <FileText size={16} className="text-primary shrink-0" />
-                  <span className="truncate font-semibold text-slate-800">{doc.originalFilename || doc.id}</span>
+                <div className="mt-4 grid gap-3 text-sm text-slate-600 sm:grid-cols-2">
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-slate-400" />
+                    <span>{applicant.email || "No email"}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Phone className="h-4 w-4 text-slate-400" />
+                    <span>{applicant.phone || "No phone"}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-slate-400" />
+                    <span>
+                      Applied:{" "}
+                      {app.createdAt
+                        ? new Date(app.createdAt).toLocaleString()
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="h-4 w-4 text-slate-400" />
+                    <span>
+                      Experience:{" "}
+                      {app.experienceYears != null
+                        ? `${app.experienceYears} yrs`
+                        : "Not specified"}
+                    </span>
+                  </div>
                 </div>
-                <ExternalLink size={13} className="text-slate-400 shrink-0" />
-              </a>
-            ))}
+              </div>
+            </div>
+
+            {app.coverNote && (
+              <div className="mt-6 border-t border-slate-100 pt-5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Cover Note
+                </h2>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                  {app.coverNote}
+                </p>
+              </div>
+            )}
+
+            {app.remark && (
+              <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Review Remark
+                </h3>
+                <p className="mt-1 text-sm text-slate-700">{app.remark}</p>
+              </div>
+            )}
+
+            {app.resumeUrl && (
+              <div className="mt-5 border-t border-slate-100 pt-5">
+                <a
+                  href={app.resumeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-[#ff7a00] hover:text-[#ff7a00]"
+                >
+                  <FileText className="h-4 w-4" />
+                  View Resume / Document
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            )}
+          </div>
+
+          {/* Job Summary */}
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">
+              Job Details
+            </h2>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {job.title || "Untitled Job"}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                  {job.city && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5" /> {job.city}
+                    </span>
+                  )}
+                  {job.trade && <span>Trade: {job.trade}</span>}
+                  {job.employmentType && <span>{job.employmentType}</span>}
+                </div>
+              </div>
+              {job.id && (
+                <button
+                  onClick={() => navigate(`/jobs/${job.id}`)}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#ff7a00] hover:text-[#ff7a00]"
+                >
+                  Open Job
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      )}
+
+        {/* Decision / Status Update Panel */}
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">
+              Update Application Status
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Transition the application through reviewed, shortlisted, accepted, or rejected.
+            </p>
+
+            <div className="mt-4">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Reviewer Remark (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="Add interview notes or decision reason..."
+                className="w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:border-[#ff7a00] focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-4 grid gap-2">
+              {STATUS_OPTIONS.map((opt) => {
+                const active = app.status === opt.key;
+                const isReject = opt.key === "rejected";
+                const isAccept = opt.key === "accepted";
+                return (
+                  <button
+                    key={opt.key}
+                    disabled={statusMutation.isPending || active}
+                    onClick={() =>
+                      statusMutation.mutate({ status: opt.key, remark })
+                    }
+                    className={`flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                      active
+                        ? "border border-slate-200 bg-slate-100 text-slate-500"
+                        : isAccept
+                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                        : isReject
+                        ? "bg-rose-600 text-white hover:bg-rose-700"
+                        : "bg-[#ff7a00] text-white hover:bg-[#e06a00]"
+                    }`}
+                  >
+                    {statusMutation.isPending ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : null}
+                    {active ? `Currently ${opt.key}` : opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
-

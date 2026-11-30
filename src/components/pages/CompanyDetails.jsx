@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,16 +7,12 @@ import {
   Building2,
   ShieldCheck,
   ShieldX,
-  FileText,
-  ExternalLink,
   Mail,
   Phone,
   Globe,
   MapPin,
-  Calendar,
-  Users,
 } from "lucide-react";
-import { companiesApi, apiError } from "../../api";
+import { companiesApi, extractData, apiError } from "../../api";
 import { statusBadgeClass } from "../../theme/colors";
 
 export default function CompanyDetails() {
@@ -33,7 +29,16 @@ export default function CompanyDetails() {
     queryFn: () => companiesApi.get(id),
   });
 
-  const company = detailData?.data ?? detailData;
+  const company = extractData(detailData);
+
+  useEffect(() => {
+    if (company?.verificationStatus) {
+      setVerifyStatus(
+        company.verificationStatus === "rejected" ? "rejected" : "verified"
+      );
+      if (company.verificationRemarks) setRemarks(company.verificationRemarks);
+    }
+  }, [company]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["company-detail", id] });
@@ -44,7 +49,7 @@ export default function CompanyDetails() {
     mutationFn: ({ status, remark }) =>
       companiesApi.verify(id, {
         verificationStatus: status,
-        verificationRemarks: remark,
+        ...(remark?.trim() ? { verificationRemarks: remark.trim() } : {}),
       }),
     onSuccess: (_res, vars) => {
       setNotice({
@@ -67,7 +72,9 @@ export default function CompanyDetails() {
   if (isError || !company) {
     return (
       <div className="rounded-2xl border border-red-200 bg-white p-12 text-center">
-        <p className="text-sm font-semibold text-red-600">{apiError(error) || "Company not found"}</p>
+        <p className="text-sm font-semibold text-red-600">
+          {apiError(error) || "Company not found"}
+        </p>
         <button
           onClick={() => navigate("/companies")}
           className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
@@ -80,7 +87,6 @@ export default function CompanyDetails() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header & Breadcrumb */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           onClick={() => navigate("/companies")}
@@ -102,7 +108,6 @@ export default function CompanyDetails() {
         </div>
       )}
 
-      {/* Main Company Header Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-100 text-primary">
@@ -135,12 +140,17 @@ export default function CompanyDetails() {
               )}
               {company.city && (
                 <span className="flex items-center gap-1.5">
-                  <MapPin size={14} className="text-slate-400" /> {company.city}, {company.state}
+                  <MapPin size={14} className="text-slate-400" /> {company.city}
+                  {company.state ? `, ${company.state}` : ""}
                 </span>
               )}
               {company.website && (
                 <a
-                  href={company.website.startsWith("http") ? company.website : `https://${company.website}`}
+                  href={
+                    company.website.startsWith("http")
+                      ? company.website
+                      : `https://${company.website}`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center gap-1.5 text-primary hover:underline"
@@ -153,7 +163,7 @@ export default function CompanyDetails() {
         </div>
       </div>
 
-      {/* Verification Decision Panel (Moved from modal) */}
+      {/* Verification Decision Panel */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
@@ -179,7 +189,8 @@ export default function CompanyDetails() {
                     : "border-slate-200 text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                <ShieldCheck size={16} className="inline mr-1 text-emerald-600" /> Approve / Verified
+                <ShieldCheck size={16} className="inline mr-1 text-emerald-600" />
+                Approve / Verified
               </button>
               <button
                 type="button"
@@ -190,13 +201,17 @@ export default function CompanyDetails() {
                     : "border-slate-200 text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                <ShieldX size={16} className="inline mr-1 text-red-600" /> Reject Company
+                <ShieldX size={16} className="inline mr-1 text-red-600" />
+                Reject Company
               </button>
             </div>
           </div>
 
           <div>
-            <label htmlFor="verify-remarks" className="mb-2 block text-xs font-semibold uppercase text-slate-700">
+            <label
+              htmlFor="verify-remarks"
+              className="mb-2 block text-xs font-semibold uppercase text-slate-700"
+            >
               Remarks / Notes
             </label>
             <input
@@ -212,122 +227,89 @@ export default function CompanyDetails() {
 
         <div className="flex justify-end pt-2">
           <button
-            onClick={() => verifyMutation.mutate({ status: verifyStatus, remark: remarks })}
+            onClick={() =>
+              verifyMutation.mutate({ status: verifyStatus, remark: remarks })
+            }
             disabled={verifyMutation.isPending}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-orange-600 disabled:opacity-50 transition-colors"
           >
-            {verifyMutation.isPending && <Loader2 size={14} className="animate-spin" />}
+            {verifyMutation.isPending && (
+              <Loader2 size={14} className="animate-spin" />
+            )}
             Save Verification Decision
           </button>
         </div>
       </div>
 
-      {/* Details Cards Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Registration & Legal Details */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
             Corporate & Legal Registration
           </h2>
-
           <div className="divide-y divide-slate-100 text-sm">
             <div className="py-2.5 flex justify-between">
+              <span className="text-slate-500 text-xs">Company ID</span>
+              <span className="font-mono text-xs text-slate-800">{company.id}</span>
+            </div>
+            <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">Registration No.</span>
-              <span className="font-mono text-xs font-medium text-slate-800">{company.registrationNumber || "—"}</span>
+              <span className="font-mono text-xs font-medium text-slate-800">
+                {company.registrationNumber || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">GST Number</span>
-              <span className="font-mono text-xs font-medium text-slate-800">{company.gstNumber || "—"}</span>
+              <span className="font-mono text-xs font-medium text-slate-800">
+                {company.gstNumber || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">PAN Number</span>
-              <span className="font-mono text-xs font-medium text-slate-800">{company.panNumber || "—"}</span>
+              <span className="font-mono text-xs font-medium text-slate-800">
+                {company.panNumber || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">Business Type</span>
-              <span className="font-medium text-slate-800">{company.businessType || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Established Year</span>
-              <span className="font-medium text-slate-800">{company.yearEstablished || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Team Size</span>
-              <span className="font-medium text-slate-800">{company.teamSizeRange || "—"}</span>
+              <span className="font-medium text-slate-800">
+                {company.businessType || "—"}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Location & Contact Information */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            Contact & Operational Location
+            Operations & Address
           </h2>
-
           <div className="divide-y divide-slate-100 text-sm">
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Contact Email</span>
-              <span className="font-medium text-slate-800">{company.contactEmail || "—"}</span>
+              <span className="text-slate-500 text-xs">Address</span>
+              <span className="font-medium text-slate-800 text-right max-w-xs">
+                {company.address || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Contact Phone</span>
-              <span className="font-medium text-slate-800">{company.contactPhone || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Alternate Phone</span>
-              <span className="font-medium text-slate-800">{company.alternatePhone || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Full Address</span>
-              <span className="font-medium text-slate-800 text-right">{company.address || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">City, State & Pin</span>
+              <span className="text-slate-500 text-xs">Team Size</span>
               <span className="font-medium text-slate-800">
-                {[company.city, company.state, company.pincode].filter(Boolean).join(", ") || "—"}
+                {company.teamSizeRange || "—"}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-500 text-xs">Year Established</span>
+              <span className="font-medium text-slate-800">
+                {company.yearEstablished || "—"}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-500 text-xs">Verification Remarks</span>
+              <span className="font-medium text-slate-800 text-right max-w-xs">
+                {company.verificationRemarks || "—"}
               </span>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Description & Documents */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-          About & Verification Documents
-        </h2>
-
-        <div>
-          <span className="text-slate-400 text-xs block mb-1">Company Description</span>
-          <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
-            {company.description || "No company description provided."}
-          </p>
-        </div>
-
-        <div>
-          <span className="text-slate-400 text-xs block mb-2">Attached Verification Documents</span>
-          {(company.documentUrls || []).length === 0 ? (
-            <p className="text-xs text-slate-400">No documents attached.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {company.documentUrls.map((url, index) => (
-                <a
-                  key={index}
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:border-primary hover:text-primary transition-colors"
-                >
-                  <FileText size={15} className="text-primary" />
-                  <span>{url.split("/").pop() || `Document ${index + 1}`}</span>
-                  <ExternalLink size={13} className="text-slate-400" />
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }
-

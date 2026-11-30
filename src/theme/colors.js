@@ -50,22 +50,31 @@ const STATUS_TONE = {
   active: "success",
   approved: "success",
   accepted: "success",
+  awarded: "success",
   completed: "success",
+  fulfilled: "success",
   paid: "success",
   present: "success",
   published: "success",
   verified: "success",
   create: "success",
+  available: "success",
+  hired: "success",
 
   pending: "warning",
   review: "warning",
+  reviewed: "warning",
+  submitted: "warning",
   in_progress: "warning",
   inprogress: "warning",
   processing: "warning",
   on_hold: "warning",
   onhold: "warning",
+  on_leave: "warning",
   partial: "warning",
   warning: "warning",
+  half_day: "warning",
+  busy: "warning",
 
   rejected: "error",
   blocked: "error",
@@ -77,12 +86,17 @@ const STATUS_TONE = {
   overdue: "error",
   deleted: "error",
   delete: "error",
+  terminated: "error",
+  absent: "error",
 
   login: "warning",
 
   draft: "neutral",
   inactive: "neutral",
   archived: "neutral",
+  closed: "neutral",
+  withdrawn: "neutral",
+  refunded: "neutral",
   open: "info",
   invited: "info",
   assigned: "info",
@@ -124,6 +138,8 @@ const ROLE_TONE = {
   admin: "primary",
   company: "info",
   contractor: "neutral",
+  subcontractor: "purple",
+  site_engineer: "amber",
   job_seeker: "success",
 };
 
@@ -135,6 +151,10 @@ export const roleBadgeClass = (role) => {
       return "bg-orange-50 text-orange-700 border border-orange-200/80";
     case "info":
       return "bg-blue-50 text-blue-700 border border-blue-200/80";
+    case "purple":
+      return "bg-purple-50 text-purple-700 border border-purple-200/80";
+    case "amber":
+      return "bg-amber-50 text-amber-700 border border-amber-200/80";
     case "success":
       return "bg-emerald-50 text-emerald-700 border border-emerald-200/80";
     case "neutral":

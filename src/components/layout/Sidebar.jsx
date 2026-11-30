@@ -1,78 +1,73 @@
 import { X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
-const menuItems = [
+const menuSections = [
   {
-    name: "Dashboard",
-    path: "/dashboard",
-    icon: "fa-solid fa-gauge-high",
+    label: "Overview",
+    items: [
+      { name: "Dashboard", path: "/dashboard", icon: "fa-solid fa-gauge-high" },
+    ],
   },
   {
-    name: "Users",
-    path: "/users",
-    icon: "fa-solid fa-users",
+    label: "Accounts & Partners",
+    items: [
+      { name: "Users", path: "/users", icon: "fa-solid fa-users" },
+      { name: "Subcontractors", path: "/subcontractors", icon: "fa-solid fa-people-carry-box" },
+      { name: "Contractors", path: "/contractors", icon: "fa-solid fa-helmet-safety" },
+      { name: "Companies", path: "/companies", icon: "fa-solid fa-building" },
+    ],
   },
   {
-    name: "Contractors",
-    path: "/contractors",
-    icon: "fa-solid fa-helmet-safety",
+    label: "Projects & Field Ops",
+    items: [
+      { name: "Tenders & Bids", path: "/tenders", icon: "fa-solid fa-file-signature" },
+      { name: "Projects & Sites", path: "/projects", icon: "fa-solid fa-diagram-project" },
+      { name: "Site Operations", path: "/site-operations", icon: "fa-solid fa-clipboard-check" },
+      { name: "Materials & Stock", path: "/materials", icon: "fa-solid fa-boxes-stacked" },
+    ],
   },
   {
-    name: "Companies",
-    path: "/companies",
-    icon: "fa-solid fa-building",
+    label: "Workforce & Finance",
+    items: [
+      { name: "Workers & Hiring", path: "/workers", icon: "fa-solid fa-person-digging" },
+      { name: "Jobs", path: "/jobs", icon: "fa-solid fa-briefcase" },
+      { name: "Applications", path: "/applications", icon: "fa-solid fa-clipboard-list" },
+      { name: "Payments", path: "/payments", icon: "fa-solid fa-indian-rupee-sign" },
+    ],
   },
   {
-    name: "Projects",
-    path: "/projects",
-    icon: "fa-solid fa-diagram-project",
+    label: "Community & Tools",
+    items: [
+      { name: "Manage Posts", path: "/posts", icon: "fa-solid fa-signs-post" },
+      { name: "Conversations", path: "/conversations", icon: "fa-solid fa-comments" },
+      { name: "Tools & Calculators", path: "/tools", icon: "fa-solid fa-screwdriver-wrench" },
+    ],
   },
   {
-    name: "Jobs",
-    path: "/jobs",
-    icon: "fa-solid fa-briefcase",
-  },
-  {
-    name: "Manage Posts",
-    path: "/posts",
-    icon: "fa-solid fa-signs-post",
-  },
-  {
-    name: "Applications",
-    path: "/applications",
-    icon: "fa-solid fa-clipboard-list",
-  },
-  {
-    name: "Tools & Calculators",
-    path: "/tools",
-    icon: "fa-solid fa-screwdriver-wrench",
-  },
-  {
-    name: "Reports",
-    path: "/reports",
-    icon: "fa-solid fa-chart-line",
-  },
-  {
-    name: "Audit Logs",
-    path: "/audit",
-    icon: "fa-solid fa-scroll",
-  },
-  {
-    name: "Notifications",
-    path: "/notifications",
-    icon: "fa-solid fa-bell",
-  },
-  {
-    name: "Roles & RBAC",
-    path: "/roles",
-    icon: "fa-solid fa-shield-halved",
+    label: "Governance",
+    items: [
+      { name: "Reports & Analytics", path: "/reports", icon: "fa-solid fa-chart-line" },
+      { name: "Documents & Audit", path: "/audit", icon: "fa-solid fa-scroll" },
+      { name: "Notifications", path: "/notifications", icon: "fa-solid fa-bell" },
+      { name: "Roles & RBAC", path: "/roles", icon: "fa-solid fa-shield-halved" },
+    ],
   },
 ];
 
 export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
+  const cachedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("adminUser") || "null");
+    } catch {
+      return null;
+    }
+  })();
+
+  const adminName = cachedUser?.fullName || cachedUser?.email || "Admin User";
+  const adminRole = cachedUser?.role || "Administrator";
+
   return (
     <>
-      {/* Mobile Backdrop Overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
@@ -80,7 +75,6 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
         />
       )}
 
-      {/* Sidebar Container */}
       <aside
         className={`
           fixed left-0 top-0 z-50
@@ -91,8 +85,7 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
           ${sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"}
         `}
       >
-        {/* Brand / Logo Header */}
-        <div className="flex h-20 items-center justify-between border-b border-slate-100 px-6">
+        <div className="flex h-20 shrink-0 items-center justify-between border-b border-slate-100 px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-lg font-bold text-white shadow-xs">
               <i className="fa-solid fa-trowel-bricks text-base" />
@@ -116,57 +109,59 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
           </button>
         </div>
 
-        {/* Navigation Menu */}
-        <div className="px-5 pt-5 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Management
-        </div>
-        <nav className="scrollbar-none flex-1 space-y-1 overflow-y-auto px-3.5 pb-4">
-          {menuItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `
-                flex items-center gap-3
-                rounded-xl px-3.5 py-2.5
-                text-sm font-medium
-                transition-colors duration-150
-                ${
-                  isActive
-                    ? "bg-primary-50 text-primary-700 font-semibold border border-primary-200/60 shadow-xs"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }
-                `
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <i
-                    className={`${item.icon} w-5 text-center text-[15px] ${
-                      isActive ? "text-primary" : "text-slate-400"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{item.name}</span>
-                </>
-              )}
-            </NavLink>
+        <nav className="scrollbar-none flex-1 space-y-4 overflow-y-auto px-3.5 py-4">
+          {menuSections.map((section) => (
+            <div key={section.label} className="space-y-1">
+              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {section.label}
+              </div>
+              {section.items.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `
+                    flex items-center gap-3
+                    rounded-xl px-3.5 py-2
+                    text-sm font-medium
+                    transition-colors duration-150
+                    ${
+                      isActive
+                        ? "bg-primary-50 text-primary-700 font-semibold border border-primary-200/60 shadow-xs"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    }
+                    `
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <i
+                        className={`${item.icon} w-5 text-center text-[14px] ${
+                          isActive ? "text-primary" : "text-slate-400"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{item.name}</span>
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 
-        {/* Bottom Profile Section */}
-        <div className="mt-auto border-t border-slate-100 p-4">
+        <div className="mt-auto shrink-0 border-t border-slate-100 p-4">
           <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 border border-slate-100">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-white shadow-xs">
-              A
+              {adminName.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900">
-                Admin User
+                {adminName}
               </p>
-              <p className="truncate text-xs text-slate-500">
-                Administrator
+              <p className="truncate text-xs text-slate-500 capitalize">
+                {adminRole}
               </p>
             </div>
           </div>

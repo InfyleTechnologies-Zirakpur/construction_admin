@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { ShieldCheck, Eye, EyeOff, Lock, Mail, Loader2 } from "lucide-react";
-import { authApi, apiError } from "../../api";
+import { authApi, apiError, extractData } from "../../api";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -23,8 +23,24 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await authApi.login({ email: email.trim(), password });
-      const { user, accessToken } = response.data;
+      const response = await authApi.login({
+        method: "email",
+        email: email.trim(),
+        password,
+      });
+      const payload = extractData(response);
+      const user = payload?.user;
+      const accessToken = payload?.accessToken;
+
+      if (!accessToken || !user) {
+        throw new Error("Invalid authentication response from server");
+      }
+
+      if (user.role !== "admin") {
+        throw new Error(
+          `Access denied: role "${user.role}" cannot access the Admin Panel`
+        );
+      }
 
       localStorage.setItem("adminToken", accessToken);
       localStorage.setItem("adminUser", JSON.stringify(user));
@@ -52,14 +68,17 @@ export default function Login() {
             Admin Sign In
           </h1>
           <p className="mt-1 text-xs text-orange-100">
-            Enter your credentials to access the management portal.
+            Enter your administrator credentials to access the portal.
           </p>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="space-y-4 p-6 sm:p-8">
           <div>
-            <label htmlFor="email" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <label
+              htmlFor="email"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700"
+            >
               Email Address
             </label>
             <div className="relative">
@@ -77,7 +96,10 @@ export default function Login() {
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <label
+              htmlFor="password"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700"
+            >
               Password
             </label>
             <div className="relative">
@@ -97,7 +119,11 @@ export default function Login() {
                 className="absolute right-3 top-3 text-slate-400 transition hover:text-slate-600"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
               </button>
             </div>
           </div>

@@ -28,17 +28,21 @@ export default function StatsCard({
       </div>
 
       <div className="mt-4 flex items-center gap-2 pt-3 border-t border-slate-100">
-        <span
-          className={`inline-flex items-center gap-0.5 text-xs font-bold ${
-            isPositive ? "text-emerald-600" : "text-rose-600"
-          }`}
-        >
-          {isPositive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-          {change}
-        </span>
-        <span className="text-xs text-slate-400">
-          {description}
-        </span>
+        {change ? (
+          <>
+            <span
+              className={`inline-flex items-center gap-0.5 text-xs font-bold ${
+                isPositive ? "text-emerald-600" : "text-rose-600"
+              }`}
+            >
+              {isPositive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+              {change}
+            </span>
+            <span className="text-xs text-slate-400">{description}</span>
+          </>
+        ) : (
+          <span className="text-xs font-medium text-slate-400">Live platform record</span>
+        )}
       </div>
     </div>
   );

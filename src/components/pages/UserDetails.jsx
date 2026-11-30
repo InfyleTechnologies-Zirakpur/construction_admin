@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,20 +12,33 @@ import {
   Mail,
   Phone,
   MapPin,
-  Building2,
   Shield,
-  Briefcase,
   Calendar,
+  Save,
 } from "lucide-react";
-import { usersApi, companiesApi, documentsApi, extractList, apiError } from "../../api";
+import {
+  usersApi,
+  companiesApi,
+  documentsApi,
+  extractList,
+  extractData,
+  apiError,
+} from "../../api";
 import { Avatar } from "../common/SafeImage";
 import { roleBadgeClass } from "../../theme/colors";
+import { MANAGED_ROLES } from "../../api/matrix";
 
 export default function UserDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState({ type: "", text: "" });
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    phone: "",
+    role: "job_seeker",
+    isActive: true,
+  });
 
   const { data: userData, isLoading: userLoading, isError, error } = useQuery({
     queryKey: ["user-profile", id],
@@ -42,26 +55,46 @@ export default function UserDetails() {
     queryFn: () => companiesApi.list({ page: 1, limit: 100 }),
   });
 
-  const user = userData?.data ?? userData;
-  const docs = extractList(docsData).items.filter((d) => d.ownerId === id);
+  const user = extractData(userData);
+  const docs = extractList(docsData).items.filter(
+    (d) => d.ownerId === id || d.entityId === id
+  );
   const company = extractList(companiesData).items.find((c) => c.userId === id);
 
-  const { data: companyDetailData } = useQuery({
-    queryKey: ["user-company-detail", company?.id],
-    queryFn: () => companiesApi.get(company.id),
-    enabled: !!company?.id,
-  });
-  const fullCompany = companyDetailData?.data ?? company;
+  useEffect(() => {
+    if (user) {
+      setEditForm({
+        fullName: user.fullName || "",
+        phone: user.phone || "",
+        role: user.role || "job_seeker",
+        isActive: user.isActive !== false,
+      });
+    }
+  }, [user]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["user-profile", id] });
     queryClient.invalidateQueries({ queryKey: ["users"] });
   };
 
+  const updateMutation = useMutation({
+    mutationFn: (payload) => usersApi.update(id, payload),
+    onSuccess: () => {
+      setNotice({ type: "success", text: "User updated successfully" });
+      invalidate();
+    },
+    onError: (err) => setNotice({ type: "error", text: apiError(err) }),
+  });
+
   const statusMutation = useMutation({
     mutationFn: ({ active }) => usersApi.update(id, { isActive: active }),
     onSuccess: (_res, vars) => {
-      setNotice({ type: "success", text: vars.active ? "User activated successfully" : "User blocked successfully" });
+      setNotice({
+        type: "success",
+        text: vars.active
+          ? "User activated successfully"
+          : "User blocked successfully",
+      });
       invalidate();
     },
     onError: (err) => setNotice({ type: "error", text: apiError(err) }),
@@ -70,7 +103,6 @@ export default function UserDetails() {
   const deactivateMutation = useMutation({
     mutationFn: () => usersApi.remove(id),
     onSuccess: () => {
-      alert("User account deactivated");
       navigate("/users");
     },
     onError: (err) => setNotice({ type: "error", text: apiError(err) }),
@@ -87,7 +119,9 @@ export default function UserDetails() {
   if (isError || !user) {
     return (
       <div className="rounded-2xl border border-red-200 bg-white p-12 text-center">
-        <p className="text-sm font-semibold text-red-600">{apiError(error) || "User not found"}</p>
+        <p className="text-sm font-semibold text-red-600">
+          {apiError(error) || "User not found"}
+        </p>
         <button
           onClick={() => navigate("/users")}
           className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
@@ -102,7 +136,6 @@ export default function UserDetails() {
 
   return (
     <div className="space-y-6">
-      {/* Top Navigation & Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           onClick={() => navigate("/users")}
@@ -127,7 +160,11 @@ export default function UserDetails() {
 
           <button
             onClick={() => {
-              if (window.confirm("Are you sure you want to deactivate this user account?")) {
+              if (
+                window.confirm(
+                  "Are you sure you want to deactivate this user account?"
+                )
+              ) {
                 deactivateMutation.mutate();
               }
             }}
@@ -151,7 +188,7 @@ export default function UserDetails() {
         </div>
       )}
 
-      {/* Main Profile Header Card */}
+      {/* Main Profile Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
           <Avatar user={user} size={68} />
@@ -160,12 +197,18 @@ export default function UserDetails() {
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 {user.fullName || user.email || "Unnamed User"}
               </h1>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass(user.role)}`}>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleBadgeClass(
+                  user.role
+                )}`}
+              >
                 {user.role}
               </span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-600 border border-slate-200"
+                  isActive
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}
               >
                 {isActive ? "Active Account" : "Inactive / Blocked"}
@@ -190,7 +233,8 @@ export default function UserDetails() {
               )}
               {user.createdAt && (
                 <span className="flex items-center gap-1.5">
-                  <Calendar size={14} className="text-slate-400" /> Joined {new Date(user.createdAt).toLocaleDateString()}
+                  <Calendar size={14} className="text-slate-400" /> Joined{" "}
+                  {new Date(user.createdAt).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -198,143 +242,184 @@ export default function UserDetails() {
         </div>
       </div>
 
-      {/* Profile Details Grid */}
+      {/* Edit User Form */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          updateMutation.mutate({
+            fullName: editForm.fullName.trim(),
+            ...(editForm.phone.trim() ? { phone: editForm.phone.trim() } : {}),
+            role: editForm.role,
+            isActive: editForm.isActive,
+          });
+        }}
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
+      >
+        <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
+              Edit User Account
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Update profile name, phone, assigned role, or active status.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={updateMutation.isPending}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+          >
+            {updateMutation.isPending ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Save size={14} />
+            )}
+            Save Changes
+          </button>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Full Name
+            </label>
+            <input
+              value={editForm.fullName}
+              onChange={(e) =>
+                setEditForm({ ...editForm, fullName: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-primary focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Phone
+            </label>
+            <input
+              value={editForm.phone}
+              onChange={(e) =>
+                setEditForm({ ...editForm, phone: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-primary focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Role
+            </label>
+            <select
+              value={editForm.role}
+              onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs capitalize focus:border-primary focus:outline-none"
+            >
+              {MANAGED_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r.replace("_", " ")}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Account Active
+            </label>
+            <select
+              value={editForm.isActive ? "true" : "false"}
+              onChange={(e) =>
+                setEditForm({ ...editForm, isActive: e.target.value === "true" })
+              }
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-primary focus:outline-none"
+            >
+              <option value="true">Active</option>
+              <option value="false">Blocked / Inactive</option>
+            </select>
+          </div>
+        </div>
+      </form>
+
+      {/* Details & Documents */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Personal / Account Details */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <Shield size={16} className="text-primary" /> User Profile Information
+            <Shield size={16} className="text-primary" /> Account Metadata
           </h2>
-
           <div className="divide-y divide-slate-100 text-sm">
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">User ID</span>
               <span className="font-mono text-xs text-slate-800">{user.id}</span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Full Name</span>
-              <span className="font-medium text-slate-800">{user.fullName || "—"}</span>
+              <span className="text-slate-500 text-xs">Verification</span>
+              <span className="font-semibold text-slate-800">
+                {user.isVerified ? "Verified" : "Unverified"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Primary Email</span>
-              <span className="font-medium text-slate-800">{user.email || "—"}</span>
+              <span className="text-slate-500 text-xs">Email Verified</span>
+              <span className="font-medium text-slate-800">
+                {user.emailVerified ? "Yes" : "No"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Phone Number</span>
-              <span className="font-medium text-slate-800">{user.phone || "—"}</span>
+              <span className="text-slate-500 text-xs">Phone Verified</span>
+              <span className="font-medium text-slate-800">
+                {user.phoneVerified ? "Yes" : "No"}
+              </span>
             </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Location / City</span>
-              <span className="font-medium text-slate-800">{user.city || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Expected Compensation</span>
-              <span className="font-medium text-slate-800">{user.salaryExpectation ? `₹${user.salaryExpectation}` : "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Verification Status</span>
-              <span className="font-semibold text-slate-800">{user.isVerified ? "Verified User" : "Unverified"}</span>
-            </div>
-            <div className="py-2.5">
-              <span className="text-slate-500 text-xs block mb-1.5">Skills & Qualifications</span>
-              {user.skills && user.skills.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {user.skills.map((skill, i) => (
-                    <span key={i} className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-xs text-slate-400">No skills listed</span>
-              )}
-            </div>
+            {company && (
+              <div className="py-2.5 flex justify-between items-center">
+                <span className="text-slate-500 text-xs">Linked Company</span>
+                <button
+                  onClick={() => navigate(`/companies/${company.id}`)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  {company.name}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Uploaded Documents */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <FileText size={16} className="text-primary" /> Uploaded Documents ({docs.length})
+            <FileText size={16} className="text-primary" /> Uploaded Documents (
+            {docs.length})
           </h2>
-
           {docs.length === 0 ? (
-            <div className="py-12 text-center text-xs text-slate-400">
-              No documents uploaded by this user yet.
-            </div>
+            <p className="py-8 text-center text-xs text-slate-400">
+              No uploaded documents found for this user.
+            </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {docs.map((doc) => (
-                <a
+                <div
                   key={doc.id}
-                  href={doc.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary-50/30"
+                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-primary">
-                      <FileText size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900">
-                        {doc.originalFilename || doc.id}
-                      </p>
-                      <p className="text-[11px] text-slate-400">{doc.entityType || "Document"}</p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 truncate">
+                      {doc.originalFilename || doc.entityType || doc.id}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {doc.entityType}
+                    </p>
                   </div>
-                  <ExternalLink size={15} className="shrink-0 text-slate-400 hover:text-primary" />
-                </a>
+                  {doc.url && (
+                    <a
+                      href={doc.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
+                    >
+                      Open <ExternalLink size={12} />
+                    </a>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
       </div>
-
-      {/* Associated Company Information (if applicable) */}
-      {fullCompany && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <Building2 size={16} className="text-primary" /> Associated Company Details
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">Company Name</span>
-              <span className="font-semibold text-slate-800 text-sm">{fullCompany.name}</span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">Registration Number</span>
-              <span className="font-semibold text-slate-800">{fullCompany.registrationNumber || "—"}</span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">GST / PAN</span>
-              <span className="font-semibold text-slate-800">
-                GST: {fullCompany.gstNumber || "—"} | PAN: {fullCompany.panNumber || "—"}
-              </span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">Contact Email & Phone</span>
-              <span className="font-semibold text-slate-800">
-                {fullCompany.contactEmail || "—"} ({fullCompany.contactPhone || "—"})
-              </span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">Website</span>
-              <span className="font-semibold text-slate-800">{fullCompany.website || "—"}</span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100">
-              <span className="text-slate-400 block mb-1">Verification Status</span>
-              <span className="font-semibold text-primary">{fullCompany.verificationStatus || "Pending"}</span>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-100 sm:col-span-2 lg:col-span-3">
-              <span className="text-slate-400 block mb-1">Business Description</span>
-              <p className="text-slate-700 leading-relaxed">{fullCompany.description || "No description provided."}</p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
-

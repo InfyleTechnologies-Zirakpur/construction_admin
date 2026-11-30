@@ -1,7 +1,8 @@
 import axios from "axios";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "https://constructor-backend-bhah.onrender.com/api/v1";
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://constructor-backend-bhah.onrender.com/api/v1";
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -12,6 +13,9 @@ apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("adminToken");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
   }
   return config;
 });

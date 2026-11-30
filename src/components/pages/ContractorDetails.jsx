@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,16 +7,20 @@ import {
   ShieldCheck,
   ShieldX,
   Clock,
-  Building,
   Mail,
   Phone,
   MapPin,
   FileCheck2,
   FolderKanban,
-  HardHat,
   ChevronRight,
 } from "lucide-react";
-import { contractorsApi, projectsApi, siteEngineersApi, extractList, apiError } from "../../api";
+import {
+  contractorsApi,
+  projectsApi,
+  extractList,
+  extractData,
+  apiError,
+} from "../../api";
 import { statusBadgeClass } from "../../theme/colors";
 
 export default function ContractorDetails() {
@@ -24,6 +28,7 @@ export default function ContractorDetails() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState({ type: "", text: "" });
+  const [remarks, setRemarks] = useState("");
 
   const { data: detailData, isLoading, isError, error } = useQuery({
     queryKey: ["contractor-profile", id],
@@ -35,14 +40,16 @@ export default function ContractorDetails() {
     queryFn: () => projectsApi.list({ page: 1, limit: 100 }),
   });
 
-  const { data: engineersData } = useQuery({
-    queryKey: ["site-engineers-all"],
-    queryFn: () => siteEngineersApi.list(),
-  });
+  const contractor = extractData(detailData);
+  const projects = extractList(projectsData).items.filter(
+    (p) => p.contractorId === id
+  );
 
-  const contractor = detailData?.data ?? detailData;
-  const projects = extractList(projectsData).items.filter((p) => p.contractorId === id);
-  const engineers = extractList(engineersData).items;
+  useEffect(() => {
+    if (contractor?.verificationRemarks) {
+      setRemarks(contractor.verificationRemarks);
+    }
+  }, [contractor]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["contractor-profile", id] });
@@ -50,9 +57,16 @@ export default function ContractorDetails() {
   };
 
   const verifyMutation = useMutation({
-    mutationFn: ({ status }) => contractorsApi.verify(id, { verificationStatus: status }),
+    mutationFn: ({ status }) =>
+      contractorsApi.verify(id, {
+        verificationStatus: status,
+        ...(remarks.trim() ? { verificationRemarks: remarks.trim() } : {}),
+      }),
     onSuccess: (_res, vars) => {
-      setNotice({ type: "success", text: `Contractor status updated to "${vars.status}"` });
+      setNotice({
+        type: "success",
+        text: `Contractor status updated to "${vars.status}"`,
+      });
       invalidate();
     },
     onError: (err) => setNotice({ type: "error", text: apiError(err) }),
@@ -69,7 +83,9 @@ export default function ContractorDetails() {
   if (isError || !contractor) {
     return (
       <div className="rounded-2xl border border-red-200 bg-white p-12 text-center">
-        <p className="text-sm font-semibold text-red-600">{apiError(error) || "Contractor not found"}</p>
+        <p className="text-sm font-semibold text-red-600">
+          {apiError(error) || "Contractor not found"}
+        </p>
         <button
           onClick={() => navigate("/contractors")}
           className="mt-4 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-orange-600"
@@ -82,7 +98,6 @@ export default function ContractorDetails() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header & Breadcrumbs */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           onClick={() => navigate("/contractors")}
@@ -101,7 +116,6 @@ export default function ContractorDetails() {
               <ShieldCheck size={15} /> Mark Verified
             </button>
           )}
-
           {contractor.verificationStatus !== "rejected" && (
             <button
               onClick={() => verifyMutation.mutate({ status: "rejected" })}
@@ -111,7 +125,6 @@ export default function ContractorDetails() {
               <ShieldX size={15} /> Reject
             </button>
           )}
-
           {contractor.verificationStatus !== "pending" && (
             <button
               onClick={() => verifyMutation.mutate({ status: "pending" })}
@@ -136,7 +149,6 @@ export default function ContractorDetails() {
         </div>
       )}
 
-      {/* Overview Card */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-100 text-xl font-bold text-primary">
@@ -159,12 +171,14 @@ export default function ContractorDetails() {
             <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-slate-500">
               {contractor.contactEmail && (
                 <span className="flex items-center gap-1.5">
-                  <Mail size={14} className="text-slate-400" /> {contractor.contactEmail}
+                  <Mail size={14} className="text-slate-400" />
+                  {contractor.contactEmail}
                 </span>
               )}
               {contractor.contactPhone && (
                 <span className="flex items-center gap-1.5">
-                  <Phone size={14} className="text-slate-400" /> {contractor.contactPhone}
+                  <Phone size={14} className="text-slate-400" />
+                  {contractor.contactPhone}
                 </span>
               )}
               {contractor.city && (
@@ -175,11 +189,22 @@ export default function ContractorDetails() {
             </div>
           </div>
         </div>
+
+        <div className="mt-4 pt-4 border-t border-slate-100">
+          <label className="block text-xs font-semibold text-slate-600 mb-1">
+            Verification Remarks (sent on Verify / Reject / Pending)
+          </label>
+          <input
+            type="text"
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            placeholder="Optional verification notes..."
+            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs focus:border-primary focus:outline-none"
+          />
+        </div>
       </div>
 
-      {/* Details Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Verification and Registration Details */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
             <FileCheck2 size={16} className="text-primary" /> Contractor Credentials
@@ -192,27 +217,41 @@ export default function ContractorDetails() {
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">Company Name</span>
-              <span className="font-medium text-slate-800">{contractor.companyName}</span>
+              <span className="font-medium text-slate-800">
+                {contractor.companyName}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-500 text-xs">Registration No.</span>
+              <span className="font-medium text-slate-800">
+                {contractor.registrationNumber || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">GST Number</span>
-              <span className="font-medium text-slate-800">{contractor.gstNumber || "—"}</span>
+              <span className="font-medium text-slate-800">
+                {contractor.gstNumber || "—"}
+              </span>
+            </div>
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-500 text-xs">PAN Number</span>
+              <span className="font-medium text-slate-800">
+                {contractor.panNumber || "—"}
+              </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500 text-xs">City</span>
-              <span className="font-medium text-slate-800">{contractor.city || "—"}</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500 text-xs">Verification Status</span>
-              <span className="font-semibold text-slate-800">{contractor.verificationStatus}</span>
+              <span className="font-medium text-slate-800">
+                {contractor.city || "—"}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Assigned Projects */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-3">
-            <FolderKanban size={16} className="text-primary" /> Assigned Projects ({projects.length})
+            <FolderKanban size={16} className="text-primary" /> Assigned Projects (
+            {projects.length})
           </h2>
 
           {projects.length === 0 ? (
@@ -229,10 +268,16 @@ export default function ContractorDetails() {
                 >
                   <div>
                     <p className="text-xs font-semibold text-slate-900">{p.name}</p>
-                    <p className="text-[11px] text-slate-500">{p.location || "No location"}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {p.location || "No location"}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(p.status)}`}>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(
+                        p.status
+                      )}`}
+                    >
                       {p.status || "active"}
                     </span>
                     <ChevronRight size={14} className="text-slate-400" />
@@ -246,4 +291,3 @@ export default function ContractorDetails() {
     </div>
   );
 }
-
